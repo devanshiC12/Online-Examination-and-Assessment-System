@@ -1,214 +1,222 @@
-/* ==========================================================================
-   teacher.js — teacher-dashboard.html
-   Tabs, stats, exam cards (search + filter), Create Assessment modal with
-   dynamic question builder, View Questions modal, delete exam
-   ========================================================================== */
-(function () {
-  'use strict';
-
-  var user = Store.requireRole('teacher');
+/* =====================================================================
+   teacher.js  —  Teacher Dashboard: assessments (owner: feature/teacher-dashboard-ui)
+   Create exam modal, question builder, list/search/filter, view & delete
+   (Results tab + CSV export  ->  js/teacher-results.js  [feature/result-page])
+   ===================================================================== */
+document.addEventListener('DOMContentLoaded', () => {
+  const user = Store.requireRole('teacher');
   if (!user) return;
-
-  var $ = function (id) { return document.getElementById(id); };
-  var qCounter = 0;
-
+  const { $, esc } = UI;
+  UI.initModals();
+  UI.renderNav(user);
   $('instructorName').textContent = user.name;
 
-  /* ---------- stats (only this teacher's exams / results) ---------- */
-  function myExams() { return Store.getExams().filter(function (e) { return e.createdBy === user.id; }); }
-
-  function renderStats() {
-    var s = Store.summarize(Store.resultsForTeacher(user.id));
-    $('statTotalExams').textContent = myExams().length;
-    $('statTotalSubmissions').textContent = s.count;
-    $('statAvgScore').textContent = s.avg + '%';
-    $('statPassRate').textContent = s.passRate + '%';
-  }
-
-  /* ---------- tabs ---------- */
-  function showTab(tab) {
-    var exams = tab === 'exams';
-    $('viewExamsSection').style.display = exams ? '' : 'none';
-    $('viewResultsSection').style.display = exams ? 'none' : '';
-    $('examsControls').style.display = exams ? '' : 'none';
-    $('resultsControls').style.display = exams ? 'none' : '';
+  /* ---------- Tabs ---------- */
+  function showTab(which) {
+    const exams = which === 'exams';
+    $('viewExamsSection').style.display = exams ? 'block' : 'none';
+    $('viewResultsSection').style.display = exams ? 'none' : 'block';
+    $('examsControls').style.display = exams ? 'flex' : 'none';
+    $('resultsControls').style.display = exams ? 'none' : 'flex';
     $('btnTabExams').classList.toggle('active', exams);
     $('btnTabResults').classList.toggle('active', !exams);
+    if (!exams) document.dispatchEvent(new Event('results:refresh'));
+    history.replaceState(null, '', exams ? location.pathname + location.search : '#results');   // deep-linkable tab
   }
-  $('btnTabExams').addEventListener('click', function () { showTab('exams'); });
-  $('btnTabResults').addEventListener('click', function () { showTab('results'); });
+  $('btnTabExams').addEventListener('click', () => showTab('exams'));
+  $('btnTabResults').addEventListener('click', () => showTab('results'));
 
-  /* ---------- exam cards ---------- */
+  /* ---------- Exam list ---------- */
   function fillCategories() {
-    var current = $('examCategoryFilter').value;
-    var cats = [];
-    myExams().forEach(function (e) { if (cats.indexOf(e.category) === -1) cats.push(e.category); });
-    $('examCategoryFilter').innerHTML = '<option value="">All Categories</option>' +
-      cats.map(function (c) { return '<option value="' + UI.esc(c) + '">' + UI.esc(c) + '</option>'; }).join('');
-    $('examCategoryFilter').value = cats.indexOf(current) !== -1 ? current : '';
+    const sel = $('examCategoryFilter'), current = sel.value || 'all';
+    const cats = [...new Set(Store.getExamsByTeacher(user.id).map(e => e.category))].sort();
+    sel.innerHTML = '<option value="all">All Categories</option>' + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+    sel.value = cats.includes(current) ? current : 'all';
   }
 
   function renderExams() {
-    var q = $('searchExamInput').value.trim().toLowerCase();
-    var cat = $('examCategoryFilter').value;
-    var exams = myExams().filter(function (e) {
-      return (!q || e.title.toLowerCase().indexOf(q) !== -1) && (!cat || e.category === cat);
-    });
-    var box = $('teacherExamsContainer');
-
-    if (!exams.length) {
-      box.innerHTML = '<div class="empty-state" style="grid-column:1/-1;"><div class="empty-state-icon">📝</div>' +
-        '<h3>No assessments yet</h3><p>Click "Create New Assessment" to create your first exam.</p></div>';
+    const q = $('searchExamInput').value.trim().toLowerCase();
+    const cat = $('examCategoryFilter').value;
+    const all = Store.getExamsByTeacher(user.id);
+    $('statTotalExams').textContent = all.length;
+    const list = all.filter(e => (cat === 'all' || e.category === cat) && (!q || e.title.toLowerCase().includes(q)));
+    const box = $('teacherExamsContainer');
+    if (!list.length) {
+      box.innerHTML = '<div class="card" style="grid-column:1/-1;text-align:center;color:var(--text-muted);">No assessments yet. Click “Create New Assessment”.</div>';
       return;
     }
-
-    var results = Store.resultsForTeacher(user.id);
-    box.innerHTML = exams.map(function (e) {
-      var subs = results.filter(function (r) { return r.examId === e.id; }).length;
-      return '<div class="exam-card">' +
-        '<div class="exam-card-header"><span class="badge badge-purple">' + UI.esc(e.category) + '</span>' +
-        '<span class="badge badge-primary">' + subs + ' submission(s)</span></div>' +
-        '<h3 class="exam-title">' + UI.esc(e.title) + '</h3>' +
-        '<p class="exam-desc">' + UI.esc(e.description || 'No description provided.') + '</p>' +
-        '<div class="exam-meta-grid">' +
-          '<div class="meta-item">⏱️ <strong>' + e.duration + ' min</strong></div>' +
-          '<div class="meta-item">❓ <strong>' + e.questions.length + ' Qs</strong></div>' +
-          '<div class="meta-item">🏆 <strong>' + Store.totalMarks(e) + ' marks</strong></div>' +
-          '<div class="meta-item">🎯 <strong>' + e.passingPercent + '% pass</strong></div>' +
-        '</div>' +
-        '<div class="exam-card-footer">' +
-          '<button type="button" class="btn btn-secondary btn-sm" data-view="' + UI.esc(e.id) + '">View Questions</button>' +
-          '<button type="button" class="btn btn-outline-danger btn-sm" data-delete="' + UI.esc(e.id) + '">Delete</button>' +
-        '</div></div>';
+    const results = Store.getResults();
+    box.innerHTML = list.map(e => {
+      const subs = results.filter(r => r.examId === e.id).length;
+      return `<div class="card card-hover" style="display:flex;flex-direction:column;gap:.75rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="display:flex;gap:.5rem;align-items:center;">
+            <span class="badge badge-purple">${esc(e.category)}</span>
+            ${e.isDraft ? '<span class="badge badge-warning">Draft</span>' : '<span class="badge badge-success">Published</span>'}
+          </div>
+          <span style="font-size:.8rem;color:var(--text-muted);">${UI.fmtDate(e.createdAt)}</span>
+        </div>
+        <h3 style="font-size:1.15rem;font-weight:800;">${esc(e.title)}</h3>
+        <p style="color:var(--text-muted);font-size:.9rem;flex:1;">${esc(e.description || 'No description provided.')}</p>
+        <div style="display:flex;gap:1rem;flex-wrap:wrap;font-size:.85rem;color:var(--text-muted);">
+          <span>⏱️ ${e.duration} min</span><span>❓ ${e.questions.length} Qs</span><span>🏆 ${Store.totalMarks(e)} marks</span>
+          <span>🎯 ${e.passing}% pass</span><span>👥 ${subs} submissions</span>
+          ${e.negativeMarking ? `<span style="color:var(--danger);">⚖️ -${e.negativeMarking} neg mark</span>` : ''}
+          ${e.shuffleQuestions ? `<span>🔀 Shuffled</span>` : ''}
+        </div>
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
+          <button class="btn btn-secondary btn-sm" data-view="${e.id}">View Questions</button>
+          <button class="btn btn-secondary btn-sm" data-edit="${e.id}">✏️ Edit</button>
+          <button class="btn btn-outline-danger btn-sm" data-delete="${e.id}">Delete</button>
+        </div>
+      </div>`;
     }).join('');
   }
-
-  function refreshAll() { renderStats(); fillCategories(); renderExams(); }
 
   $('searchExamInput').addEventListener('input', renderExams);
   $('examCategoryFilter').addEventListener('change', renderExams);
 
-  $('teacherExamsContainer').addEventListener('click', function (e) {
-    var viewBtn = e.target.closest('[data-view]');
-    var delBtn = e.target.closest('[data-delete]');
-    if (viewBtn) openViewModal(viewBtn.getAttribute('data-view'));
-    if (delBtn) {
-      var exam = Store.getExam(delBtn.getAttribute('data-delete'));
-      if (exam && window.confirm('Are you sure you want to delete "' + exam.title + '"? Student results will be preserved.')) {
-        Store.deleteExam(exam.id, user);
-        UI.toast('Assessment deleted successfully.', 'success');
-        refreshAll();
-      }
+  $('teacherExamsContainer').addEventListener('click', ev => {
+    const v = ev.target.closest('[data-view]'), ed = ev.target.closest('[data-edit]'), d = ev.target.closest('[data-delete]');
+    if (v) openPreview(Store.getExam(v.dataset.view));
+    if (ed) openEdit(Store.getExam(ed.dataset.edit));
+    if (d && confirm('Delete this assessment? Existing student results will remain.')) {
+      try { Store.deleteExam(d.dataset.delete, user); UI.toast('Assessment deleted', 'success'); fillCategories(); renderExams(); document.dispatchEvent(new Event('results:refresh')); }
+      catch (err) { UI.toast(err.message, 'error'); }
     }
   });
 
-  /* ---------- view questions modal ---------- */
-  function openViewModal(id) {
-    var exam = Store.getExam(id);
+  function openPreview(exam) {
     if (!exam) return;
     $('viewModalTitle').textContent = exam.title;
-    $('viewModalBody').innerHTML = exam.questions.map(function (q, i) {
-      var opts = q.options.map(function (o, j) {
-        var right = j === q.correct;
-        return '<div style="padding:.4rem .7rem;margin-top:.35rem;border-radius:6px;border:1px solid var(--border-color);' +
-          (right ? 'background:var(--success-bg);border-color:var(--success);font-weight:600;' : '') + '">' +
-          String.fromCharCode(65 + j) + '. ' + UI.esc(o) + (right ? ' ✓' : '') + '</div>';
-      }).join('');
-      return '<div class="question-item-card"><div class="question-item-header"><strong>Q' + (i + 1) + '. ' + UI.esc(q.text) +
-        '</strong><span class="badge badge-primary">' + q.marks + ' mark(s)</span></div>' + opts +
-        (q.explanation ? '<p style="margin-top:.6rem;font-size:.85rem;color:var(--text-muted);">💡 ' + UI.esc(q.explanation) + '</p>' : '') +
-        '</div>';
-    }).join('');
+    $('viewModalBody').innerHTML = exam.questions.map((q, i) => `
+      <div style="border:1px solid var(--border-color);border-radius:8px;padding:1rem;margin-bottom:1rem;">
+        <div style="display:flex;justify-content:space-between;font-weight:700;margin-bottom:.5rem;"><span>Q${i + 1}. ${esc(q.text)}</span><span class="badge badge-primary">${q.marks} mark(s)</span></div>
+        <ul style="list-style:none;padding:0;margin:0;">
+          ${q.options.map((o, oi) => `<li style="padding:.35rem .6rem;border-radius:6px;margin-bottom:.25rem;${oi === q.correct ? 'background:var(--success-bg);color:var(--success-text);font-weight:600;' : ''}">${String.fromCharCode(65 + oi)}. ${esc(o)}${oi === q.correct ? ' ✓' : ''}</li>`).join('')}
+        </ul>
+        ${q.explanation ? `<div style="margin-top:.5rem;font-size:.85rem;color:var(--text-muted);">💡 ${esc(q.explanation)}</div>` : ''}
+      </div>`).join('');
     UI.openModal('viewQuestionsModal');
   }
 
-  /* ---------- create exam: dynamic question builder ---------- */
+  /* ---------- Create / Edit exam modal & question builder ---------- */
+  const qBox = $('questionsListContainer');
+  let radioSeq = 0;
+
   function renumber() {
-    var cards = $('questionsListContainer').querySelectorAll('[data-q]');
-    Array.prototype.forEach.call(cards, function (card, i) {
-      card.querySelector('.q-number').textContent = 'Question ' + (i + 1);
+    [...qBox.children].forEach((el, i) => { el.querySelector('[data-qnum]').textContent = 'Question ' + (i + 1); });
+  }
+
+  function addQuestion(qData = null) {
+    const name = 'correct_' + (++radioSeq);
+    const div = document.createElement('div');
+    div.className = 'q-builder';
+    if (qData && qData.id) div.dataset.qid = qData.id;
+    div.style.cssText = 'border:1px solid var(--border-color);border-radius:10px;padding:1rem;margin-bottom:1rem;background:var(--bg-card);';
+    const opts = qData && Array.isArray(qData.options) ? qData.options : ['', '', '', ''];
+    const corr = qData && Number.isInteger(qData.correct) ? qData.correct : 0;
+    div.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem;">
+        <strong data-qnum>Question</strong>
+        <button type="button" class="btn btn-outline-danger btn-sm" data-remove>Remove</button>
+      </div>
+      <div class="form-group"><textarea class="form-textarea" rows="2" data-f="text" placeholder="Type the question here...">${qData ? esc(qData.text) : ''}</textarea></div>
+      <div style="font-size:.8rem;color:var(--text-muted);margin-bottom:.4rem;">Options (select the radio of the correct answer)</div>
+      ${[0, 1, 2, 3].map(i => `
+        <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.4rem;">
+          <input type="radio" name="${name}" value="${i}" ${i === corr ? 'checked' : ''}>
+          <input type="text" class="form-input" data-f="opt" placeholder="Option ${String.fromCharCode(65 + i)}" value="${opts[i] ? esc(opts[i]) : ''}">
+        </div>`).join('')}
+      <div style="display:grid;grid-template-columns:120px 1fr;gap:.75rem;margin-top:.5rem;">
+        <input type="number" class="form-input" data-f="marks" value="${qData ? (Number(qData.marks) || 2) : 2}" min="1" title="Marks">
+        <input type="text" class="form-input" data-f="explanation" placeholder="Explanation shown on the result page (optional)" value="${qData && qData.explanation ? esc(qData.explanation) : ''}">
+      </div>`;
+    qBox.appendChild(div);
+    renumber();
+  }
+
+  qBox.addEventListener('click', e => {
+    if (e.target.closest('[data-remove]')) {
+      if (qBox.children.length === 1) return UI.toast('At least one question is required', 'warning');
+      e.target.closest('.q-builder').remove(); renumber();
+    }
+  });
+
+  function openCreate() {
+    $('createExamForm').reset();
+    $('editingExamId').value = '';
+    $('createModalHeading').textContent = 'Create New Online Assessment';
+    $('saveExamSubmitBtn').textContent = 'Save & Publish Assessment';
+    qBox.innerHTML = '';
+    addQuestion();
+    UI.openModal('createExamModal');
+  }
+
+  function openEdit(exam) {
+    if (!exam) return;
+    $('createExamForm').reset();
+    $('editingExamId').value = exam.id;
+    $('createModalHeading').textContent = 'Edit Online Assessment';
+    $('saveExamSubmitBtn').textContent = 'Update Assessment';
+    $('examTitleInput').value = exam.title;
+    $('examCategoryInput').value = exam.category;
+    $('examDurationInput').value = exam.duration;
+    $('examPassingInput').value = exam.passing;
+    $('examNegativeInput').value = String(exam.negativeMarking || 0);
+    $('examShuffleInput').checked = !!exam.shuffleQuestions;
+    $('examDraftInput').checked = !!exam.isDraft;
+    $('examDescriptionInput').value = exam.description || '';
+    qBox.innerHTML = '';
+    exam.questions.forEach(q => addQuestion(q));
+    UI.openModal('createExamModal');
+  }
+
+  function collectQuestions() {
+    return [...qBox.children].map((el, i) => {
+      const optInputs = [...el.querySelectorAll('[data-f="opt"]')];
+      const radios = [...el.querySelectorAll('input[type="radio"]')];
+      const checkedIdx = radios.findIndex(r => r.checked);
+      const options = [], map = {};
+      optInputs.forEach((inp, idx) => { const v = inp.value.trim(); if (v) { map[idx] = options.length; options.push(v); } });
+      if (!(checkedIdx in map)) throw new Error(`Question ${i + 1}: the selected correct option is empty.`);
+      return {
+        id: el.dataset.qid || undefined,
+        text: el.querySelector('[data-f="text"]').value, options, correct: map[checkedIdx],
+        marks: el.querySelector('[data-f="marks"]').value, explanation: el.querySelector('[data-f="explanation"]').value
+      };
     });
   }
 
-  function addQuestion() {
-    qCounter++;
-    var name = 'correct_' + qCounter;
-    var opts = [0, 1, 2, 3].map(function (i) {
-      return '<div class="option-row"><input type="radio" name="' + name + '" value="' + i + '" title="Correct answer"' + (i === 0 ? ' checked' : '') + '>' +
-        '<input type="text" class="form-input q-opt" placeholder="Option ' + String.fromCharCode(65 + i) + '"></div>';
-    }).join('');
+  $('openCreateBtn').addEventListener('click', openCreate);
+  $('addQuestionBtn').addEventListener('click', () => addQuestion());
 
-    var card = document.createElement('div');
-    card.className = 'question-item-card';
-    card.setAttribute('data-q', '');
-    card.innerHTML =
-      '<div class="question-item-header"><strong class="q-number">Question</strong>' +
-      '<button type="button" class="btn btn-outline-danger btn-sm" data-remove>Remove</button></div>' +
-      '<div class="form-group"><label class="form-label">Question *</label>' +
-      '<textarea class="form-textarea q-text" rows="2" placeholder="Enter your question..."></textarea></div>' +
-      '<label class="form-label">Options * (radio = correct answer)</label>' +
-      '<div class="options-builder">' + opts + '</div>' +
-      '<div style="display:grid;grid-template-columns:1fr 3fr;gap:1rem;margin-top:.9rem;">' +
-        '<div class="form-group"><label class="form-label">Marks</label><input type="number" class="form-input q-marks" value="2" min="1" max="20"></div>' +
-        '<div class="form-group"><label class="form-label">Explanation (optional)</label><input type="text" class="form-input q-explain" placeholder="Why is this the correct answer?"></div>' +
-      '</div>';
-    $('questionsListContainer').appendChild(card);
-    renumber();
-  }
-
-  $('addQuestionBtn').addEventListener('click', addQuestion);
-
-  $('questionsListContainer').addEventListener('click', function (e) {
-    var rm = e.target.closest('[data-remove]');
-    if (!rm) return;
-    var cards = $('questionsListContainer').querySelectorAll('[data-q]');
-    if (cards.length <= 1) return UI.toast('At least one question is required.', 'warning');
-    rm.closest('[data-q]').remove();
-    renumber();
-  });
-
-  $('openCreateBtn').addEventListener('click', function () {
-    $('createExamForm').reset();
-    $('questionsListContainer').innerHTML = '';
-    addQuestion();
-    UI.openModal('createExamModal');
-  });
-
-  $('createExamForm').addEventListener('submit', function (e) {
+  $('createExamForm').addEventListener('submit', e => {
     e.preventDefault();
-
-    var questions = [];
-    var cards = $('questionsListContainer').querySelectorAll('[data-q]');
-    for (var i = 0; i < cards.length; i++) {
-      var c = cards[i];
-      var text = c.querySelector('.q-text').value.trim();
-      var options = Array.prototype.map.call(c.querySelectorAll('.q-opt'), function (o) { return o.value.trim(); });
-      var checked = c.querySelector('input[type="radio"]:checked');
-
-      if (!text) return UI.toast('Question ' + (i + 1) + ' is blank.', 'error');
-      if (options.some(function (o) { return !o; })) return UI.toast('Fill in all four options for question ' + (i + 1) + '.', 'error');
-      if (!checked) return UI.toast('Select the correct answer for question ' + (i + 1) + '.', 'error');
-
-      questions.push({
-        text: text, options: options, correct: Number(checked.value),
-        marks: c.querySelector('.q-marks').value, explanation: c.querySelector('.q-explain').value
-      });
-    }
-    if (!questions.length) return UI.toast('Add at least one question.', 'error');
-
-    Store.createExam({
-      title: $('examTitleInput').value,
-      category: $('examCategoryInput').value,
-      duration: $('examDurationInput').value,
-      passingPercent: $('examPassingInput').value,
-      description: $('examDescriptionInput').value,
-      questions: questions
-    }, user);
-
-    UI.closeModal('createExamModal');
-    UI.toast('Assessment published successfully!', 'success');
-    refreshAll();
+    try {
+      const editingId = $('editingExamId').value;
+      const payload = {
+        title: $('examTitleInput').value, category: $('examCategoryInput').value,
+        duration: $('examDurationInput').value, passing: $('examPassingInput').value,
+        negativeMarking: $('examNegativeInput').value,
+        shuffleQuestions: $('examShuffleInput').checked,
+        isDraft: $('examDraftInput').checked,
+        description: $('examDescriptionInput').value, questions: collectQuestions()
+      };
+      if (editingId) {
+        Store.updateExam(editingId, payload, user);
+        UI.toast('Assessment updated successfully!', 'success');
+      } else {
+        Store.addExam(payload, user);
+        UI.toast(payload.isDraft ? 'Assessment saved as draft!' : 'Assessment published!', 'success');
+      }
+      UI.closeModal('createExamModal');
+      fillCategories(); renderExams();
+      document.dispatchEvent(new Event('results:refresh'));
+    } catch (err) { UI.toast(err.message, 'error'); }
   });
 
-  refreshAll();
-})();
+  fillCategories(); renderExams();
+  showTab(location.hash === '#results' ? 'results' : 'exams');
+  window.addEventListener('hashchange', () => showTab(location.hash === '#results' ? 'results' : 'exams'));
+});

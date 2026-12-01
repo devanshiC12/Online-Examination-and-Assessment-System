@@ -1,0 +1,8 @@
+{
+  "name": "examify-backend",
+  "version": "1.0.0",
+  "description": "Static server + API for the Examify online examination system",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "license": "MIT"
+}

@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <script>try{var t=localStorage.getItem("oeas_theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Page not found - Examify</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <main class="container" style="text-align:center;padding:6rem 1rem;">
+    <div style="font-size:4rem;">🧭</div>
+    <h1 style="font-size:2.2rem;font-weight:800;margin:1rem 0 .5rem;">404 — Page not found</h1>
+    <p style="color:var(--text-muted);margin-bottom:1.5rem;">The page you are looking for doesn't exist or was moved.</p>
+    <a class="btn btn-primary" id="goHome" href="/index.html">Go to Home</a>
+  </main>
+  <script src="/js/store.js"></script>
+  <script>var u = Store.currentUser(); if (u) { var a = document.getElementById('goHome'); a.href = '/' + Store.homeFor(u); a.textContent = 'Go to my Dashboard'; }</script>
+</body>
+</html>

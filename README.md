@@ -1,60 +1,50 @@
-# Online Examination & Assessment System (Examify)
+# Examify — Online Examination & Assessment System
 
-A complete front-end web app where **Teachers** create exams and **Students** take timed, proctored assessments.
-Data is stored in the browser's `localStorage`. This project does not currently have a separate backend or database, so only the frontend folder is included.
+A full-stack exam platform: teachers create timed assessments, students attempt them in a proctored
+exam room, and results are graded automatically on the server.
+
+## Run
+```bash
+npm start            # or: node backend/server.js
+# open http://localhost:5500
+```
+Requires only Node.js 16+ (no npm install needed — zero dependencies).
+Everyone (teacher and students) must open the SAME server URL.
 
 ## Features
-- 🔐 Register / Login (Student & Teacher roles, page guards)
-- 👩‍🏫 Teacher: create exams (MCQ builder), view/delete exams, student results table, analytics, **CSV export**
-- 🎓 Student: available exams, lobby/instructions, history & scorecards
-- ⏱️ Exam room: countdown timer, question palette, mark-for-review, auto-save, auto-submit
-- 🛡️ Anti-cheat: tab-switch/blur strikes (3 strikes = disqualified), copy/paste & right-click blocked
-- 📊 Automatic evaluation + detailed scorecard with explanations, print/save as PDF
+- **Real accounts** — passwords hashed with scrypt, secure bearer-token sessions, login rate-limiting
+- **Roles** — Teacher / Student; every API call is permission-checked on the server
+- **Teacher sign-up needs an invite code** (default `EXAMIFY2026`, change with env `TEACHER_CODE`)
+- **Teacher:** create / edit / delete assessments, drafts, negative marking, shuffle, results & analytics, CSV export
+- **Student:** see published assessments live, timed exam room (palette, mark for review, autosave), scorecard with explanations
+- **Server-side grading** — students never receive correct answers before submitting; the timer runs on the server
+- **Proctoring** — tab-switch / focus-loss strikes (3 = disqualified), copy/paste disabled, optional webcam preview
+- **Profile menu** — avatar with initials, edit name / roll no / password
+- **Dark / light theme**, responsive layout, clean URLs and a 404 page
 
-## Contributors
+## Demo accounts
+Open `/login?demo=1` to show quick-fill buttons.
+| Role    | Email            | Password   |
+|---------|------------------|------------|
+| Teacher | teacher@demo.com | teacher123 |
+| Student | student@demo.com | student123 |
 
-| Contributor |
-|-------------|
-| Dhruv Agrawal |
-| Deepti |
-| Devanshi Chauhan |
-| Devraj Rana |
+## Routes
+`/`, `/login`, `/student-dashboard`, `/teacher-dashboard`, `/exam?id=..`, `/result?id=..` (also work with `.html`).
+Logged-out visitors are sent to login and returned to the page they wanted. Wrong-role pages redirect to your own dashboard.
 
-## Running the app
-```bash
-git clone https://github.com/devanshiC12/Online-Examination-and-Assessment-System.git
-cd Online-Examination-and-Assessment-System/frontend
-# Open index.html with VS Code Live Server (or)
-npx serve .        # / python -m http.server 5500
+## API (all JSON, `Authorization: Bearer <token>`)
+`POST /api/register` · `POST /api/login` · `POST /api/logout` · `GET /api/me` · `PUT /api/profile`
+`GET|POST /api/exams` · `GET|PUT|DELETE /api/exams/:id` · `POST /api/exams/:id/start` · `POST /api/exams/:id/submit`
+`GET /api/results` · `GET /api/results/:id`
+
+## Data
+Saved in `backend/data.json` (created on first run with the demo accounts). Delete the file to reset.
+Set `PORT`, `TEACHER_CODE`, `DATA_FILE` as environment variables if needed.
+
+## Structure
 ```
-
-**Demo accounts**
-
-| Role    | Email             | Password     |
-|---------|-------------------|--------------|
-| Teacher | teacher@demo.com  | teacher123   |
-| Student | student@demo.com  | student123   |
-
-## Project structure
+frontend/   pages (html), css/, js/ (store.js = API client, ui.js, auth/student/teacher/exam/result scripts)
+backend/    server.js — static server + REST API + JSON storage
+docs/       TEAM_PLAN.md
 ```
-README.md               Project overview and setup
-TEAM_PLAN.md            Branch-by-branch team workflow
-frontend/
-  index.html              Landing page
-  login.html              Login + Register
-  student-dashboard.html  Student portal
-  teacher-dashboard.html Teacher portal
-  exam.html               Proctored exam room
-  result.html             Scorecard & review
-  style.css / dashboard.css / exam.css / result.css
-  js/
-    store.js              Data layer (localStorage) + evaluation   [dev]
-    ui.js                 Toast, modal, navbar helpers              [dev]
-    auth.js               Login/Register logic                      [feature/login]
-    student.js            Student dashboard logic                   [feature/login]
-    teacher.js            Teacher dashboard (create/list exams)     [feature/teacher-dashboard-ui]
-    exam.js               Exam room logic                           [feature/examDashboard]
-    result.js             Scorecard logic                           [feature/result-page]
-    teacher-results.js    Teacher results tab + CSV                 [feature/result-page]
-```
-For the branch-by-branch team workflow, see **TEAM_PLAN.md**.

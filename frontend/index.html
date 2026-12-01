@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <script>try{var t=localStorage.getItem("oeas_theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Online Examination &amp; Assessment System</title>
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="css/style.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -14,10 +14,33 @@
   <nav class="navbar">
     <div class="container nav-container">
       <div class="brand">
-        <div class="brand-icon">🎓</div>
+        <div class="brand-icon">
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="examifyLogoGradNav" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#38bdf8" />
+                <stop offset="50%" stop-color="#0ea5e9" />
+                <stop offset="100%" stop-color="#2563eb" />
+              </linearGradient>
+              <linearGradient id="capGradNav" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#ffffff" />
+                <stop offset="100%" stop-color="#e0f2fe" />
+              </linearGradient>
+            </defs>
+            <rect width="28" height="28" rx="8" fill="url(#examifyLogoGradNav)" />
+            <path d="M14 6.5L5.5 11.2L14 15.9L22.5 11.2L14 6.5Z" fill="url(#capGradNav)" />
+            <path d="M9 13.8V18C9 19.8 11.2 21.5 14 21.5C16.8 21.5 19 19.8 19 18V13.8" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" />
+            <path d="M22.5 12V17.5" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" />
+            <circle cx="22.5" cy="19" r="1.2" fill="#ffffff" />
+            <path d="M14 10.2L14.5 11.4L15.8 11.9L14.5 12.4L14 13.6L13.5 12.4L12.2 11.9L13.5 11.4L14 10.2Z" fill="#38bdf8" />
+          </svg>
+        </div>
         <span>Examify</span>
       </div>
-      <div class="nav-links"><a href="login.html" class="btn btn-secondary btn-sm" id="navLoginLink">Login</a></div>
+      <div class="nav-links" style="display:flex;align-items:center;gap:.6rem;">
+        <button class="btn btn-secondary btn-sm" type="button" data-theme-btn title="Toggle Dark/Light Mode">🌙 Dark</button>
+        <a href="login.html" class="btn btn-secondary btn-sm" id="navLoginLink">Login</a>
+      </div>
     </div>
   </nav>
 
@@ -28,45 +51,47 @@
       <p class="hero-subtitle">
         A seamless, modern assessment environment for educators and students with focused examination layouts, clear performance insights, and organized learning workflows.
       </p>
-      <div class="hero-actions">
-        <a href="login.html" class="btn btn-primary btn-lg" id="ctaPrimary">Get Started →</a>
-        <a href="login.html?mode=register" class="btn btn-secondary btn-lg">Create Account</a>
+      <div class="hero-actions" style="display:flex; gap:0.75rem; flex-wrap:wrap; justify-content:center;">
+        <a href="login.html" class="btn btn-primary btn-lg" id="ctaPrimary">🎓 Student Portal →</a>
+        <a href="login.html?logout=1&role=teacher" class="btn btn-secondary btn-lg" id="ctaTeacher">👨‍🏫 Teacher Portal</a>
       </div>
     </section>
 
     <section class="features-grid">
       <div class="feature-card">
-        <div class="feature-icon" style="background: #eef2ff; color: #4f46e5;">⏱️</div>
+        <div class="feature-icon" style="background: var(--primary-light); color: var(--primary);">⏱️</div>
         <h3 class="feature-title">Timed Examination</h3>
         <p class="feature-desc">Precision countdown layouts with clear question navigation for focused online assessments.</p>
       </div>
       <div class="feature-card">
-        <div class="feature-icon" style="background: #ecfdf5; color: #10b981;">🛡️</div>
+        <div class="feature-icon" style="background: var(--success-bg); color: var(--success);">🛡️</div>
         <h3 class="feature-title">Secure Experience</h3>
         <p class="feature-desc">Structured examination screens designed for a consistent and distraction-free testing experience.</p>
       </div>
       <div class="feature-card">
-        <div class="feature-icon" style="background: #fffbeb; color: #f59e0b;">📊</div>
+        <div class="feature-icon" style="background: var(--warning-bg); color: var(--warning);">📊</div>
         <h3 class="feature-title">Clear Scorecards</h3>
         <p class="feature-desc">Instant scorecard layouts with question-by-question breakdowns and clear performance summaries.</p>
       </div>
       <div class="feature-card">
-        <div class="feature-icon" style="background: #f5f3ff; color: #8b5cf6;">🗂️</div>
+        <div class="feature-icon" style="background: var(--purple-bg); color: var(--purple);">🗂️</div>
         <h3 class="feature-title">Organized Portals</h3>
         <p class="feature-desc">Dedicated dashboard views for organizing assessments, reviewing results, and tracking progress.</p>
       </div>
     </section>
   </main>
   <script src="js/store.js"></script>
+  <script src="js/ui.js"></script>
   <script>
-    // Show a "Go to Dashboard" button for logged-in users.
+    // Logged-in user ke liye button "Go to Dashboard" ban jaye
     (function () {
       var u = Store.currentUser();
       if (!u) return;
       document.getElementById('navLoginLink').textContent = 'Dashboard';
       document.getElementById('navLoginLink').href = Store.homeFor(u);
       var cta = document.getElementById('ctaPrimary');
-      cta.textContent = 'Go to Dashboard →'; cta.href = Store.homeFor(u);
+      cta.textContent = (u.role === 'teacher' ? 'Go to Teacher Dashboard →' : 'Go to Student Dashboard →');
+      cta.href = Store.homeFor(u);
     })();
   </script>
 </body>
